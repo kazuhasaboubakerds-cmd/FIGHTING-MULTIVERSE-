@@ -6,11 +6,11 @@ on:
       release_tag:
         description: "GitHub Release tag containing the V62 ZIP asset"
         required: true
-        default: "V62"
+        default: "V62.1"
       asset_name:
         description: "Exact V62 archive filename attached to that release"
         required: true
-        default: "FIGHTING_MULTIVERSE_V62_SCENE_BRIDGE.zip"
+        default: "FIGHTING_MULTIVERSE_V62_1_SCENE_BRIDGE.zip"
 
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/run_host_tests.sh
-          python3 -m pytest -q tests/test_v62_glb_scene_bridge.py
+          python3 tests/test_v62_glb_scene_bridge.py
 
       - name: Enable ARM64 emulation
         uses: docker/setup-qemu-action@v3
