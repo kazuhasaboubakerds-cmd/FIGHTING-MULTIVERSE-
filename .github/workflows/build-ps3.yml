@@ -1,12 +1,16 @@
-name: FIGHTING MULTIVERSE - PS3 cloud build
+name: FIGHTING MULTIVERSE - V62 PS3 cloud build
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'FIGHTING_MULTIVERSE_V16.zip'
-      - '.github/workflows/build-ps3.yml'
+    inputs:
+      release_tag:
+        description: "GitHub Release tag containing the V62 ZIP asset"
+        required: true
+        default: "v62"
+      asset_name:
+        description: "Exact V62 archive filename attached to that release"
+        required: true
+        default: "FIGHTING_MULTIVERSE_V62_SCENE_BRIDGE.zip"
 
 permissions:
   contents: read
@@ -15,62 +19,35 @@ jobs:
   build-ps3:
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Extract V16 project archive
+      - name: Download V62 release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          unzip -q FIGHTING_MULTIVERSE_V16.zip
-          test -f FIGHTING_MULTIVERSE_V16/ps3/Makefile
-          test -f FIGHTING_MULTIVERSE_V16/tests/run_host_tests.sh
-      - name: Fix PSL1GHT video header
-        run: |
-          sed -i 's|#include <io/video.h>|#include <sysutil/video.h>|' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
-          grep -n 'sysutil/video.h' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
-          sed -i 's/static void quit_callback(u32 status, u64 param, void\* userdata)/static void quit_callback(u64 status, u64 param, void* userdata)/' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
-          grep -n 'quit_callback' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
-      - name: Run host tests
-        working-directory: FIGHTING_MULTIVERSE_V16
-        run: bash tests/run_host_tests.sh
+          mkdir -p source
+          gh release download "$RELEASE_TAG" --repo "$REPOSITORY" --pattern "$ASSET_NAME" --dir source
+          test -s "source/$ASSET_NAME"
+          sha256sum "source/$ASSET_NAME"
+          unzip -q "source/$ASSET_NAME" -d project
+          test -f project/ps3/Makefile
+          test -f project/ps3/main.cpp
+          test -f project/tests/run_host_tests.sh
 
-      - name: Apply PSL1GHT API compatibility fixes
-        working-directory: FIGHTING_MULTIVERSE_V16
-        shell: bash
+      - name: Run V62 host tests
+        working-directory: project
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
+          bash tests/run_host_tests.sh
+          python3 -m pytest -q tests/test_v62_glb_scene_bridge.py
 
-          p = Path("core/renderer.hpp")
-          s = p.read_text()
-          if "#include <algorithm>" not in s:
-              s = s.replace("#include <cmath>", "#include <cmath>\n#include <algorithm>")
-          s = s.replace("std::fmin(", "std::min(").replace("std::fmax(", "std::max(")
-          p.write_text(s)
-
-          p = Path("ps3/main.cpp")
-          s = p.read_text()
-          s = s.replace("#include <io/video.h>", "#include <sysutil/video.h>")
-          s = s.replace("static uint32_t g_prevButtons=0;", "static uint32_t g_prevButtons=0;\nstatic volatile bool g_exitRequested=false;")
-          s = s.replace("static void quit_callback(u32 status, u64 param, void* userdata)", "static void quit_callback(u64 status, u64 param, void* userdata)")
-          s = s.replace("if(status==SYSUTIL_EXIT_GAME) sysProcessExit(0);", "if(status==SYSUTIL_EXIT_GAME) g_exitRequested=true;")
-          s = s.replace("VIDEO_FORMAT_X8R8G8B8", "VIDEO_BUFFER_FORMAT_XRGB")
-          s = s.replace("videoConfigure(0,&cfg,0)", "videoConfigure(0,&cfg,0,1)")
-          s = s.replace("gcmSetWaitFlip();", "gcmSetWaitFlip(g_ctx);")
-          s = s.replace("while(!match.finished) {", "while(!match.finished && !g_exitRequested) {")
-          p.write_text(s)
-
-          assert "#include <sysutil/video.h>" in p.read_text()
-          assert "VIDEO_BUFFER_FORMAT_XRGB" in p.read_text()
-          assert "gcmSetWaitFlip(g_ctx)" in p.read_text()
-          print("Applied renderer and PSL1GHT API fixes.")
-          PY
       - name: Enable ARM64 emulation
         uses: docker/setup-qemu-action@v3
 
       - name: Build PS3 ELF, SELF and PKG
-        working-directory: FIGHTING_MULTIVERSE_V16
+        working-directory: project
         shell: bash
         run: |
           set -euo pipefail
@@ -91,11 +68,10 @@ jobs:
       - name: Upload PS3 build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: FIGHTING-MULTIVERSE-PS3
+          name: FIGHTING-MULTIVERSE-V62-PS3
           path: |
-            FIGHTING_MULTIVERSE_V16/ps3/fighting_multiverse.elf
-            FIGHTING_MULTIVERSE_V16/ps3/fighting_multiverse.self
-            FIGHTING_MULTIVERSE_V16/ps3/fighting_multiverse.pkg
+            project/ps3/fighting_multiverse.elf
+            project/ps3/fighting_multiverse.self
+            project/ps3/fighting_multiverse.pkg
           if-no-files-found: error
           retention-days: 14
-
