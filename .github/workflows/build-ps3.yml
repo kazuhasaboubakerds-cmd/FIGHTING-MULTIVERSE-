@@ -1,1 +1,64 @@
-Workflow
+name: FIGHTING MULTIVERSE - PS3 cloud build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'FIGHTING_MULTIVERSE_V16.zip'
+      - '.github/workflows/build-ps3.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ps3:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract V16 project archive
+        run: |
+          set -euo pipefail
+          unzip -q FIGHTING_MULTIVERSE_V16.zip
+          test -f FIGHTING_MULTIVERSE_V16/ps3/Makefile
+          test -f FIGHTING_MULTIVERSE_V16/tests/run_host_tests.sh
+
+      - name: Run host tests
+        working-directory: FIGHTING_MULTIVERSE_V16
+        run: bash tests/run_host_tests.sh
+
+      - name: Enable ARM64 emulation
+        uses: docker/setup-qemu-action@v3
+
+      - name: Build PS3 ELF, SELF and PKG
+        working-directory: FIGHTING_MULTIVERSE_V16
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/arm64 zeldin/ps3dev-docker:latest
+          docker run --rm --platform linux/arm64 \
+            -v "$PWD:/project" -w /project \
+            -e PS3DEV=/usr/local/ps3dev \
+            -e PSL1GHT=/usr/local/ps3dev \
+            -e PATH="/usr/local/ps3dev/bin:/usr/local/ps3dev/ppu/bin:/usr/local/ps3dev/spu/bin:$PATH" \
+            zeldin/ps3dev-docker:latest bash -lc 'make -C ps3 clean && make -C ps3'
+          test -s ps3/fighting_multiverse.elf
+          test -s ps3/fighting_multiverse.self
+          test -s ps3/fighting_multiverse.pkg
+          file ps3/fighting_multiverse.elf
+          file ps3/fighting_multiverse.self
+          file ps3/fighting_multiverse.pkg
+
+      - name: Upload PS3 build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FIGHTING-MULTIVERSE-PS3
+          path: |
+            FIGHTING_MULTIVERSE_V16/ps3/fighting_multiverse.elf
+            FIGHTING_MULTIVERSE_V16/ps3/fighting_multiverse.self
+            FIGHTING_MULTIVERSE_V16/ps3/fighting_multiverse.pkg
+          if-no-files-found: error
+          retention-days: 14
+
