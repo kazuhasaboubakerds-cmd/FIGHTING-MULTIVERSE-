@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "GitHub Release tag containing the V62 ZIP asset"
         required: true
-        default: "v62"
+        default: "V62"
       asset_name:
         description: "Exact V62 archive filename attached to that release"
         required: true
