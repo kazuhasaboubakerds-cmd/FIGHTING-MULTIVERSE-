@@ -34,6 +34,38 @@ jobs:
         working-directory: FIGHTING_MULTIVERSE_V16
         run: bash tests/run_host_tests.sh
 
+      - name: Apply PSL1GHT API compatibility fixes
+        working-directory: FIGHTING_MULTIVERSE_V16
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("core/renderer.hpp")
+          s = p.read_text()
+          if "#include <algorithm>" not in s:
+              s = s.replace("#include <cmath>", "#include <cmath>\n#include <algorithm>")
+          s = s.replace("std::fmin(", "std::min(").replace("std::fmax(", "std::max(")
+          p.write_text(s)
+
+          p = Path("ps3/main.cpp")
+          s = p.read_text()
+          s = s.replace("#include <io/video.h>", "#include <sysutil/video.h>")
+          s = s.replace("static uint32_t g_prevButtons=0;", "static uint32_t g_prevButtons=0;\nstatic volatile bool g_exitRequested=false;")
+          s = s.replace("static void quit_callback(u32 status, u64 param, void* userdata)", "static void quit_callback(u64 status, u64 param, void* userdata)")
+          s = s.replace("if(status==SYSUTIL_EXIT_GAME) sysProcessExit(0);", "if(status==SYSUTIL_EXIT_GAME) g_exitRequested=true;")
+          s = s.replace("VIDEO_FORMAT_X8R8G8B8", "VIDEO_BUFFER_FORMAT_XRGB")
+          s = s.replace("videoConfigure(0,&cfg,0)", "videoConfigure(0,&cfg,0,1)")
+          s = s.replace("gcmSetWaitFlip();", "gcmSetWaitFlip(g_ctx);")
+          s = s.replace("while(!match.finished) {", "while(!match.finished && !g_exitRequested) {")
+          p.write_text(s)
+
+          assert "#include <sysutil/video.h>" in p.read_text()
+          assert "VIDEO_BUFFER_FORMAT_XRGB" in p.read_text()
+          assert "gcmSetWaitFlip(g_ctx)" in p.read_text()
+          print("Applied renderer and PSL1GHT API fixes.")
+          PY
       - name: Enable ARM64 emulation
         uses: docker/setup-qemu-action@v3
 
