@@ -28,6 +28,8 @@ jobs:
         run: |
           sed -i 's|#include <io/video.h>|#include <sysutil/video.h>|' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
           grep -n 'sysutil/video.h' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
+          sed -i 's/static void quit_callback(u32 status, u64 param, void\* userdata)/static void quit_callback(u64 status, u64 param, void* userdata)/' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
+          grep -n 'quit_callback' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
       - name: Run host tests
         working-directory: FIGHTING_MULTIVERSE_V16
         run: bash tests/run_host_tests.sh
