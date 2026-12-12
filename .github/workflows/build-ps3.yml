@@ -24,7 +24,7 @@ jobs:
           unzip -q FIGHTING_MULTIVERSE_V16.zip
           test -f FIGHTING_MULTIVERSE_V16/ps3/Makefile
           test -f FIGHTING_MULTIVERSE_V16/tests/run_host_tests.sh
-
+sed -i 's|#include <io/video.h>|#include <sysutil/video.h>|' FIGHTING_MULTIVERSE_V16/ps3/main.cpp
       - name: Run host tests
         working-directory: FIGHTING_MULTIVERSE_V16
         run: bash tests/run_host_tests.sh
